@@ -1,8 +1,8 @@
-# CB-A 锚点：三仓版本、产物哈希与 v323/v324 溯源
+# CB-A 锚点：三仓版本、产物哈希与 v203/v323/v324 溯源
 
-- 记录时间：2026-12-25（云主机 vm，只读盘点 + 干净仓 CB0 校验）
+- 记录时间：2026-12-25（云主机 vm 只读盘点 + 干净仓 CB0 校验；v203 快照在 Windows 本机 `E:\v203` 另核）
 - 用途：干净基线 `/home/user/UniXNU-rmx1901` 的可复现锚点。清理、重建或回归对比时，先回到本文件记录的版本与哈希。
-- 重要边界：本文件只证明"这些提交/产物在云主机上存在且哈希如此"。**v317/v323 的真机 Early boot complete 是旧仓与交接总览记录的历史结果，尚未在本干净仓复现；复现验收点是 CB5。**
+- 重要边界：本文件只证明"这些提交/产物存在且哈希如此"。**v317/v323 的真机 Early boot complete 是旧仓与交接总览记录的历史结果，尚未在本干净仓复现；复现验收点是 CB5。** v203 只有二进制/AVB 快照，无源码树，不得写成真机验证通过或源码回退。
 
 ## 1. 三个耦合树
 
@@ -42,6 +42,17 @@
 `status --json` 另显示：ShengUfs 来自 git feed `out/feeds/ShengUfs-9dc8c54d`（UniXNU/ShengUfs `8f7ea0f20edef952a62233275c2e1ac659f281e2`，**不是**旧仓 `drivers/ShengUfs` 拷贝）；sdm710 SoC 层在 `out/feeds/UniXNU-sdm710-common-f1cb4434`。
 
 ## 4. 产物哈希
+
+### 4.0 v203 Windows 二进制快照（2026-12-25 复核；无源码树）
+
+- 位置：Windows 本机 `E:\v203`；清单与脚本依据见 `docs/evidence/v203-windows-snapshot.md`。
+- boot 镜像 `v203-avb.img`：67,108,864 B，`aeb734180958c5e607b6d65372c5c698035cfd0fe324ba35c82df8537c49e6d3`
+- raw `v203-raw.img`：64,376,832 B，`57cbf55118df09a008956d0d4124db81496a0fdfb1396dc085b689deb96a607a`
+- kernel `kernel.macho`：51,249,152 B，`d3e07b7d85e6c841538030d3b4739d739c41812e2cf94fbdb164528e44acd541`
+- ADT `kernel.macho.adt`：14,048 B，`1f74e6af106e01de913e68bf9fe0104ae3cd03720e0c63975a3a98df1bff9278`
+- Data seed `data-seed.dbr`：73,840 B，`3760403d5f9d85e50af2d8c66a654b9c758369c4cc0044e1433c3bfdcb74f3fa`
+- TOML `toml-new.txt` / `toml-check.txt`：402 B，`25fad82f0977e2147571c81c381d998af48eea666bfc625dad220f67d4884423`；args `-v native-ufs-root=1 cpus=1 data-persist=2`
+- `build203.ps1` 记录以 `E:\v202\v202-raw.img` 为底，只替换 FAT 内 TOML 与 kernel；v203 kernel 相对 v202 新增 `==V203 persist: state=%lu gpt=0x%lx pages=%lu first_lba=%lu writes=%lu err=%lu`。无 v203 源码/commit/tag；不可当作可复现源码基线。
 
 ### 4.1 v317 基线（来自旧仓 `BASELINE.md`，文件在云主机 `/home/user/mk271/`）
 
