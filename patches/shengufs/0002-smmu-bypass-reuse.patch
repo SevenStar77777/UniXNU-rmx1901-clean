@@ -1,0 +1,37 @@
+--- a/SmmuTakeover.h
++++ b/SmmuTakeover.h
+@@ -4,6 +4,9 @@
+   unsigned slot = 0xffffffffU, bank = 0, pages = 0;
+   uint32_t smr = 0, s2cr = 0;
+   bool reuse = false;
++  // Firmware already leaves this stream bypassed (S2CR.TYPE=1). Nothing is written in that
++  // case, so a wider stream-match mask is harmless: we only want the DMA to pass through.
++  bool bypassed = false;
+   const char *error = nullptr;
+ };
+ // ARM IHI 0062D.c sections 1.6 and 3.7: VA64=0 still rejects inputs above
+@@ -55,6 +58,16 @@
+     bool match = ((smr ^ stream) & 0xffff & ~mask) == 0;
+     bool ourBank = ((s2cr >> 16) & 3) == 0 && (s2cr & 255) == p.bank;
+     if (match) {
++      // TYPE=1 is the bypass this driver exists to get. ABL on SDM670/SDM710 leaves one
++      // wider group already that way for the storage stream (SMR 0x001f0100, S2CR 1, i.e.
++      // <&apps_smmu 0x100 0xf> rounded up to 32 streams). A masked group is only dangerous
++      // when it has to be rewritten; accepting it untouched writes no register at all, so
++      // there is nothing to collide with. Take it and stop looking.
++      if ((s2cr & 3U) == 1U) {
++        p.reuse = true; p.bypassed = true; p.slot = i;
++        p.smr = smr; p.s2cr = s2cr;
++        return p;
++      }
+       ++matches;
+       if (matches > 1 || mask || !ourBank) {
+         p.slot = i; p.smr = smr; p.s2cr = s2cr;
+@@ -106,6 +119,7 @@
+ static const char *configureUfsSmmu(const UfsSmmuPlan &p, uint16_t stream, Read read, Write write)
+ {
+   if (p.error) return p.error;
++  if (p.bypassed) return nullptr;   // firmware left it bypassed: no write, no readback to verify
+   unsigned cb = (p.pages + p.bank) * 4096;
+   if (!p.reuse) write(cb, 0);
+   if (read(cb) != 0) return "SMMU bypass disable readback";

@@ -1,0 +1,3 @@
+unixnu: on Linux the kernel step uses the toolchain of scripts/linux/setup-toolchain.py; --skip-setup and seed-data-grow need macOS hdiutil
+== submodules /home/user/UniXNU-src
+== tree /home/user/UniXNU-src/out/rmx1901/ipados-17.7.11-21H461/rmx1901/tree

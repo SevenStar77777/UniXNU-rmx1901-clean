@@ -1,0 +1,164 @@
+diff --git a/scripts/build-verified-root-bundle.py b/scripts/build-verified-root-bundle.py
+new file mode 100644
+index 0000000..46ffe7f
+--- /dev/null
++++ b/scripts/build-verified-root-bundle.py
+@@ -0,0 +1,158 @@
++#!/usr/bin/env python3
++"""Build the arm64e verified-root archive and the signed owner policy of this image.
++
++The owner policy is signed over the OS window image exactly as the userdata image carries it (the
++IPSW's OS .dmg), then the kit's verifier and its XNU crypto adapter are compiled with the flags of
++bsd_init.o and the signed 544-byte header and owner anchor are embedded beside the policy table.
++
++make-root-policies.py is not used: it drives kits/VerifiedRoot/tests/check.py, which builds and
++loads a macOS dylib through xcrun. This recipe signs with the kit's own tools/manifest.py and needs
++no host C build, so a Linux host runs exactly what a macOS host runs.
++"""
++import argparse
++import importlib.util
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++
++parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++parser.add_argument('--tree', type=Path, default=Path('.'))
++parser.add_argument('--image', type=Path, default=os.environ.get('XNU_VERIFIED_ROOT_IMAGE'))
++parser.add_argument('--volume-uuid', default='04769D26-2CA0-4825-B443-E2E5F88300F2')
++parser.add_argument('--policy-dir', type=Path, default=Path('build/owner-os-policy'))
++parser.add_argument('--out', type=Path, default=Path('build/verified-root-os-xnu-bundle'))
++parser.add_argument('--generation', type=int, default=1)
++parser.add_argument('--extra-out', type=Path,
++                   default=Path(os.environ.get('XNU_VERIFIED_ROOT_OUT', '/tmp/verified-root/libVerifiedRootProbe.a')),
++                   help='fixed copy the kernel link names, since the tree path is not known before the build')
++args = parser.parse_args()
++
++tree = args.tree.resolve()
++policy_dir = args.policy_dir if args.policy_dir.is_absolute() else tree / args.policy_dir
++out = args.out if args.out.is_absolute() else tree / args.out
++header = policy_dir / 'OS/manifest.header.bin'   # 160-byte signed header + 384-byte RSA signature
++key = policy_dir / 'OS/trusted-key.bin'
++
++
++def load(name, path):
++    spec = importlib.util.spec_from_file_location(name, path)
++    module = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(module)
++    return module
++
++
++manifest = load('manifest', tree / 'kits/VerifiedRoot/tools/manifest.py')
++keys = tree / 'build/verified-root-host/keys'
++keys.mkdir(mode=0o700, parents=True, exist_ok=True)
++os.chmod(keys, 0o700)
++private, public = keys / 'owner.pem', keys / 'owner-public.pem'
++if not private.exists():
++    subprocess.run(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:3072',
++                    '-out', str(private)], check=True, capture_output=True)
++    os.chmod(private, 0o600)
++if not public.exists():
++    subprocess.run(['openssl', 'pkey', '-in', str(private), '-pubout', '-out', str(public)],
++                   check=True, capture_output=True)
++
++record_file = policy_dir / 'OS/manifest.json'
++if not (header.is_file() and key.is_file() and record_file.is_file()):
++    if not args.image:
++        sys.exit('--image (or XNU_VERIFIED_ROOT_IMAGE) is required to sign the OS window policy')
++    image = args.image.resolve()
++    if not image.is_file():
++        sys.exit(f'{image}: no such image')
++    table_dir = tree / 'build/verified-root-OS'
++    shutil.rmtree(table_dir, ignore_errors=True)
++    record = manifest.make(image.open('rb'), image.stat().st_size, private, public,
++                          args.volume_uuid, args.generation, table_dir)
++    policy_dir.mkdir(parents=True, exist_ok=True)
++    (policy_dir / 'OS').mkdir(parents=True, exist_ok=True)
++    target = policy_dir / 'OS'
++    for name in ('header.bin', 'signature.bin', 'trusted-key.bin', 'manifest.json', 'manifest.bin'):
++        shutil.copy2(table_dir / name, target / name)
++    (target / 'manifest.header.bin').write_bytes((target / 'header.bin').read_bytes() +
++                                                 (target / 'signature.bin').read_bytes())
++    print(f'signed OS policy: {record}', flush=True)
++if not header.is_file() or not key.is_file():
++    sys.exit(f'signed policy missing: {header} / {key}')
++if header.stat().st_size != 544 or key.stat().st_size != 395:
++    sys.exit('signed policy has an unexpected size')
++
++record_dir = tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
++records = sorted((record_dir / 'bsd/DEVELOPMENT').glob('bsd_init.o.json'))
++if not records:
++    sys.exit('compile records missing: run the kernel bootstrap pass before this archive')
++record = json.loads(records[0].read_text().strip().rstrip(','))
++out.mkdir(parents=True, exist_ok=True)
++
++sources = [tree / 'kits/VerifiedRoot/src/verified_root.c',
++           tree / 'kits/VerifiedRoot/adapters/xnu_crypto.c']
++assembly = out / 'verified-root-bundle.s'
++assembly.write_text(f'''/* Generated: the signed owner policy of this image. */
++.section __DATA,__const
++.balign 8
++.globl _verified_root_key
++_verified_root_key:
++.incbin "{key}"
++.balign 8
++.globl _verified_root_manifest
++_verified_root_manifest:
++.incbin "{header}"
++.balign 8
++.globl _verified_root_policies
++_verified_root_policies:
++.quad _verified_root_manifest, {header.stat().st_size}
++.balign 8
++.globl _verified_root_policy_count
++_verified_root_policy_count:
++.quad 1
++''')
++
++objects = []
++compile_args = record['arguments']
++cc = Path(compile_args[0])
++for source in sources:
++    destination = out / (source.stem + '.o')
++    command, index = [], 0
++    while index < len(compile_args):
++        value = compile_args[index]
++        if value == record['file']:
++            command.append(str(source))
++        elif value == '-o':
++            command.extend(['-o', str(destination)])
++            index += 1
++        elif value in ('-MF', '-MJ'):
++            index += 1
++        elif value not in ('-MD', '-MP'):
++            command.append(value)
++        index += 1
++    # The record carries -Weverything; the kit sources predate the diagnostics this clang adds.
++    command += ['-I' + str(tree / 'kits/VerifiedRoot/include'), '-Wno-missing-include-dirs',
++                '-Wno-unsafe-buffer-usage', '-Wno-error']
++    result = subprocess.run(command, cwd=record['directory'], capture_output=True, text=True)
++    (out / (source.stem + '.log')).write_text(result.stdout + result.stderr)
++    if result.returncode:
++        sys.exit(f'{source.name}: ' + result.stderr[-3000:])
++    objects.append(destination)
++
++inputs = out / 'verified-root-bundle.o'
++subprocess.run([str(cc), '--target=arm64-apple-ios17.0', '-c', str(assembly), '-o', str(inputs)], check=True)
++objects.append(inputs)
++for obj in objects:
++    data = obj.read_bytes()
++    if len(data) < 16 or int.from_bytes(data[:4], 'little') != 0xFEEDFACF:
++        sys.exit(f'{obj.name} is not a Mach-O object')
++archive = out / 'libVerifiedRootProbe.a'
++archive.unlink(missing_ok=True)
++ar = shutil.which('llvm-ar') or shutil.which('llvm-ar-18') or shutil.which('ar')
++if not ar:
++    sys.exit('no archiver found (install llvm for llvm-ar)')
++subprocess.run([ar, 'rcs', str(archive), *map(str, objects)], check=True)
++extra = args.extra_out if args.extra_out.is_absolute() else tree / args.extra_out
++extra.parent.mkdir(parents=True, exist_ok=True)
++shutil.copy2(archive, extra)
++print(f'verified-root archive: {archive} ({archive.stat().st_size} bytes, header {header.stat().st_size} bytes)')
++print(f'link copy: {extra}')

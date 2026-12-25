@@ -1,0 +1,10 @@
+# Firmware inputs: relative path | source | SHA-256 | consumer
+#
+# Nothing is listed yet. The entries are added by the stage that consumes them, with the
+# archive they come from and the hash of the extracted file:
+#   - UFS / storage: the host and PHY firmware of the platform (storage stage)
+#   - panel and touch: no firmware on this board until a component asks for one (display, input)
+#   - GPU: Adreno 616 GMU firmware and its ZAP shader (GPU stage)
+#   - WLAN: firmware, board data and calibration (network stage)
+#   - ADSP: DSP firmware image and the GPR/GLINK routing tables (audio stage)
+# Extracted firmware lives in .cache/firmware of the build tree, never in this repository.

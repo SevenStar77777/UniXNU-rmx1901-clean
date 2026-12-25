@@ -1,0 +1,38 @@
+diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -589,6 +589,34 @@
+ 
+ 	PE_init_platform(TRUE, &BootCpuData);
+ 
++	/*
++	 * Attach the frame-buffer console. PE_create_console() above ran before
++	 * PE_init_platform() copied boot_args->Video into PE_state.video, so the console
++	 * took the text path ("No video - forcing serial mode") and every later kprintf
++	 * went to a UART this board does not have.
++	 *
++	 * Two details matter here:
++	 *  - the boot loader hands us a *physical* address, and initialize_screen() only
++	 *    treats v_baseAddr as physical when bit 0 is set; otherwise it writes through
++	 *    it as a kernel virtual address and faults on the first glyph, so set the bit;
++	 *  - gc_enabled starts FALSE and is only turned on by the text-screen path, so
++	 *    after installing the graphics ops we must ask for kPETextScreen to get the
++	 *    panel cleared and console output actually enabled.
++	 */
++	if (PE_state.video.v_display && PE_state.video.v_baseAddr) {
++		extern int switch_to_video_console(void);
++
++		PE_state.video.v_baseAddr |= 1UL;
++		PE_initialize_console(&PE_state.video, kPEGraphicsMode);
++		(void) switch_to_video_console();
++		PE_initialize_console(NULL, kPETextScreen);
++		kprintf("XNU: fb console %lux%lu depth %lu fb=0x%lx\n",
++		    (unsigned long) PE_state.video.v_width,
++		    (unsigned long) PE_state.video.v_height,
++		    (unsigned long) PE_state.video.v_depth,
++		    (unsigned long) (PE_state.video.v_baseAddr & ~3UL));
++	}
++
+ #if __arm64__
+ 	extern bool cpu_config_correct;
+ 	if (!cpu_config_correct) {

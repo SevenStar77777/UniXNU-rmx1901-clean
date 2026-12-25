@@ -1,0 +1,96 @@
+/dts-v1/;
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+/*
+ * realme X (RMX1901), Qualcomm SDM710 - board hardware description for UniXNU.
+ *
+ * UniXNU compiles this tree and derives the Apple device tree (kernel.macho.adt) from
+ * it:
+ *   - the memory node becomes /chosen/dram-base and /chosen/dram-size, and must match
+ *     dram_size in the [payload] section of board.toml
+ *   - /cpus becomes the ADT /cpus, one node per enabled core, boot CPU first
+ *   - /psci becomes the ADT /psci
+ *   - each node carrying "unixnu,adt-name" is exported under the ADT /arm-io
+ * The Apple-side properties come from the OS profile and board.toml, not from here.
+ *
+ * The SoC half (GIC-500, PSCI over SMC, the 19.2 MHz XO counter) lives in
+ * soc:dts/sdm710.dtsi and is included unchanged; what follows is the part specific to
+ * this handset: its DRAM window and its eight cores.
+ */
+
+/include/ "sdm710.dtsi"
+
+/ {
+	model = "realme X";
+	compatible = "realme,rmx1901", "qcom,sdm710";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	/*
+	 * OPEN: which window XNU gets. The device's own builtin.dtb says
+	 * /memory = <0x0 0x80000000 0x0 0x7e2c0000> (1.97 GiB from 2 GiB), the size here
+	 * matches but the base does not, and U-Boot has printed "DRAM: 2 GiB" on this
+	 * handset. Measure before the first boot rather than trusting either address:
+	 * `reg` must cover only DRAM the ABL leaves usable and its size must equal
+	 * dram_size in board.toml.
+	 *
+	 * The address below is what earlier boots of this device used (device observation,
+	 * 2026-11). It is kept so the tree resolves, not because it is confirmed.
+	 */
+	memory@80000000 {
+		device_type = "memory";
+		// SDM710 DRAM starts at 0x80000000 (the device's builtin.dtb reports
+		// /memory = <0x0 0x80000000 0x0 0x7e2c0000>). The earlier value put the
+		// window at 1 GiB, which handed XNU a dram-base with no RAM behind it.
+		reg = <0x0 0x80000000 0x0 0x7e2c0000>;
+	};
+};
+
+/*
+ * Eight Kryo 360 cores, Affinity1 0x000..0x700. cpu0-5 are Cortex-A55 (Silver) and
+ * cpu6-7 are Cortex-A75 (Gold); the boot CPU is cpu0. The order of the children is the
+ * order of the ADT /cpus nodes: ArmCpu numbers the cores by it, and the kernel command
+ * line caps them with cpus=8. The EL1 virtual timer is GIC PPI 3 (INTID 19) on this SoC,
+ * not the architectural PPI 27 that Apple silicon uses.
+ */
+&cpus {
+	cpu@0 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a55";
+		reg = <0x0>;
+	};
+	cpu@100 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a55";
+		reg = <0x100>;
+	};
+	cpu@200 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a55";
+		reg = <0x200>;
+	};
+	cpu@300 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a55";
+		reg = <0x300>;
+	};
+	cpu@400 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a55";
+		reg = <0x400>;
+	};
+	cpu@500 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a55";
+		reg = <0x500>;
+	};
+	cpu@600 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a75";
+		reg = <0x600>;
+	};
+	cpu@700 {
+		device_type = "cpu";
+		compatible = "arm,cortex-a75";
+		reg = <0x700>;
+	};
+};

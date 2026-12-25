@@ -1,0 +1,12 @@
+# Extra sources of the rmx1901 port. UniXNU components resolve from the component
+# catalog; this file pins the shared SoC layer that board.toml selects as soc_source.
+#
+# SDM710 (Snapdragon 710) and SDM712 share the platform description: GIC-500, the
+# 19.2 MHz XO counter, PSCI over SMC and the EL1 virtual timer on GIC PPI 3 (INTID 19).
+# The commit below is the reviewed head of 57UU/UniXNU-sdm710-common; bump it only after
+# reading the change, and let unixnu.lock record what a fetch produced.
+[[source]]
+name = "sdm710"
+kind = "soc"
+git = "https://github.com/57UU/UniXNU-sdm710-common"
+commit = "9b997c978e954c7c1d2fa7ab07c10981676dd0da"

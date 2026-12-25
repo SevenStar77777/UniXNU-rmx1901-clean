@@ -1,0 +1,49 @@
+# Kernel configuration: CONFIG_XNU_<NAME> becomes XNU_<NAME> for the kernel build script.
+# Aligned with FFT-infra/UniXNU-alioth (ipados-17.7.11-21H461) for storage/root/userland,
+# while keeping the SDM710 board constants and drivers of rmx1901.
+
+CONFIG_XNU_BUILD_ARCHIVES=y
+CONFIG_XNU_SOURCE_CORECRYPTO14=y
+CONFIG_XNU_SOURCE_PTHREAD=y
+CONFIG_XNU_ARM_DT_PLATFORM=y
+CONFIG_XNU_ARMCPU=y
+CONFIG_XNU_DT_PANIC_REGION=y
+CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
+
+# SDM710 is ARMv8.2-A; rmx1971/sirius need native PAN handling enabled.
+CONFIG_XNU_NATIVE_PAN=y
+
+# Storage: official ShengUfs + verified-root + RAM block closures.
+CONFIG_XNU_NATIVE_AES=y
+CONFIG_XNU_NATIVE_UFS=y
+# SDM670 is the SDM710-family GCC/UFS PHY block carried by ShengUfs.
+CONFIG_XNU_UFS_SOC="SDM670"
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK=y
+CONFIG_XNU_NATIVE_RAM_BLOCK=y
+CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=n
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+
+# The arm64 profile's mockfs and CS hash cache are part of the qualified stack.
+CONFIG_XNU_SOURCE_MOCKFS=y
+CONFIG_XNU_NATIVE_CS_HASH_CACHE=y
+CONFIG_XNU_TRUST_CACHE_RUNTIME=y
+
+# Owner-verified root publication and userspace startup chain (alioth order).
+CONFIG_XNU_VERIFIED_ROOT_PROBE=y
+CONFIG_XNU_OWNER_ROOT_AUDIT=y
+CONFIG_XNU_OWNER_ROOT_TRUST=y
+CONFIG_XNU_OWNER_CACHE_MOUNT=y
+CONFIG_XNU_OWNER_CACHE_STARTUP=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+# Official populated 3 GiB Data seed: unixnu-docs/data.dbr (volume UUID below).
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="BA289D2F-C51B-4207-AEC2-3F6CE408A929"
+
+CONFIG_XNU_SHENG_PMGR=y
+CONFIG_XNU_BOOT_PROGRESS=y
+
+# Archives built by board.toml recipes.
+CONFIG_XNU_VERIFIED_ROOT_ARCHIVE="{tree}/build/verified-root-os-xnu-bundle/libVerifiedRootProbe.a"
+CONFIG_XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE="{tree}/build/virtio-mmio-block-verified-bundle/libVirtioMmioBlock.a"
