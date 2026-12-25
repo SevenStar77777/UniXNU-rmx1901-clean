@@ -17,16 +17,14 @@
 | 当前 OS profile | `ipados-17.7.11-21H461`（iPad7,1，Darwin 23.6.0 / xnu-10063.141.1） | 长期目标设备身份为 iPhone X / iOS 16.7.16，尚未切换 |
 | 唯一双向日志通道 | USB（内核侧 QcomDwc3 路线） | 不建 TWRP/安卓侧 adb 通道；当前阶段主要靠 framebuffer console |
 
-## 2. 基线裁定：为什么当前不是回退到 v203
+## 2. 基线裁定：V203 快照（`E:\v203`）与当前 clean 基线
 
-这是接手本仓时最容易产生分歧的一点，结论先写清楚：
-
-- **v203 没有可复现快照。** 云主机上只找到 `/home/user/v203-run.out`（0 字节，2026-12-21 22:23 的时间标记）；`/home/user/mk271/v202-raw.img` 只是当时写入 payload 的 FAT 容器底，不是 v203 的源码或可对照成品；没有 v203 的 `kernel.macho`、payload、AVB 镜像或源码标签。
-- **v190–v233 本身是退步与自建取证期。** 旧交接记录明确写着：v190–v200 的“二次 exec `/sbin/launchd` + 清 inherited bootstrap port”是 v234 退步的主要引入点；v200–v233 自建 store 环形取证替代官方 `boot-progress=2`，约 30–44 个版本空转。v203 正好落在这个区间中，不是一个干净的起点。
-- **比 v203 更早的真实功能里程碑也没有快照。** v183/v189 曾让 launchd 打印完整 boot task 表并停在 `tzinit` ENOENT，但同样没有保留可检出源码。
-- **现存有真机证据、且有快照的两个锚点是 v317 和 v323**（在旧设备仓 `devpkg3` 的 tag 中）。v323 首次到 `Early boot complete. Continuing system boot.`，随后 `watchdogd` 以 `EXC_RESOURCE` 退出并报 SpringBoard check-in 超时。
-- **本仓的“干净”来自重新建立构建与配置边界，不是改版本号。** `board.toml` 与 v323 tag 逐字节一致（SHA-256 `2ea11c656254255ace1c1cf4f9fc7ef03e7ba42e046527ddd126f59b256a2412`）；`package/` 取自 `v323-data-reset-baseline`，不包含 v324 的 `rmx1901-spawn-log` 改动。v325/v326 是在此之上的单变量构建候选。
-- 若一定要设“已知可用基线”做回归对照，请用本项目自己记录过的 v317/v323，而不是没有快照、且处于退步区间的 v203。完整裁定表见 [`docs/BRINGUP-MATRIX.zh-CN.md`](docs/BRINGUP-MATRIX.zh-CN.md) 的“回退基线裁定：为什么不回 V203”。
+- **V203 快照确认存在（Windows 本机 `E:\v203`）。** 2026-12-25 复核：`v203-avb.img` 67,108,864 B，SHA-256 `aeb734180958c5e607b6d65372c5c698035cfd0fe324ba35c82df8537c49e6d3`；`v203-raw.img` 64,376,832 B，SHA-256 `57cbf55118df09a008956d0d4124db81496a0fdfb1396dc085b689deb96a607a`；`kernel.macho` 51,249,152 B，SHA-256 `d3e07b7d85e6c841538030d3b4739d739c41812e2cf94fbdb164528e44acd541`；`toml-new.txt` 的 args 为 `-v native-ufs-root=1 cpus=1 data-persist=2`。此前只查云主机 `/home/user` 而写“没有 v203 快照”的结论已撤销，完整清单见 [`docs/evidence/v203-windows-snapshot.md`](docs/evidence/v203-windows-snapshot.md)。
+- **但它是二进制/启动镜像快照，不是源码树快照。** `E:\v203\build203.ps1` 记录：以 `E:\v202\v202-raw.img` 为底，仅替换 FAT 中的 `UNIXNU~1.TOM`（v203 toml）和 `KERNEL~1.MAC`（v203 kernel），ADT/seed 不变；没有找到 v203 对应的源码树、git commit、tag 或编译日志，当前 clean 仓无法直接从源码重建同源 v203 内核。
+- **v203 的定位**：相对 v202 内核做只读字符串比对，v203 新增 `==V203 persist: state=%lu gpt=0x%lx pages=%lu first_lba=%lu writes=%lu err=%lu`；它是 v190–v233 自建 store 取证期的一次 persist 诊断构建。旧交接记录仍把 v190–v233 记为退步/取证期（约 44 版空转，v234 只剩 4 个 boot task）。因此 v203 可作为“旧实验最后一条二进制/参数对照物”，但不能当作无自研痕迹的源码基线。
+- **现存有快照且有真机记录的源码锚点仍是 v317 和 v323**（旧设备仓 `devpkg3` tag）。v323 首次到 `Early boot complete. Continuing system boot.`，随后 `watchdogd` 以 `EXC_RESOURCE` 退出并报 SpringBoard check-in 超时。
+- **本仓的“干净”来自重新建立构建与配置边界，不是改版本号。** `board.toml` 与 v323 tag 逐字节一致（SHA-256 `2ea11c656254255ace1c1cf4f9fc7ef03e7ba42e046527ddd126f59b256a2412`）；`package/` 取自 `v323-data-reset-baseline`，不包含 v324 的 `rmx1901-spawn-log` 改动。v325/v326 是此之上的单变量构建候选。v203 的 `cpus=1`/`data-persist=2` 与当前 `board.toml`（`cpus=8`、`data-reset=1`）不同；若要把行为基线切到 v203 参数，应另开单变量实验并记录哈希对照，不能直接假设等价。
+- 若确要设“已知可用基线”做回归对照，继续用有源码 tag 的 v317/v323；若要做 v203 A/B，直接使用 `E:\v203\v203-avb.img`。完整裁定见 [`docs/BRINGUP-MATRIX.zh-CN.md`](docs/BRINGUP-MATRIX.zh-CN.md) 的“基线裁定：V203 快照与当前 clean 基线的关系”。
 
 ## 3. 当前状态（截至 2026-12-25）
 
@@ -37,6 +35,7 @@
 | v326 构建候选 | 已产出 | 在 v325 基础上复用固件遗留的 SMMU TYPE=1 bypass stream group；见 `docs/evidence/v326-smmu-bypass-reuse.md` |
 | v325 真机 | 回归，仅见 `disk0` | 最新状态见 `docs/BRINGUP-MATRIX.zh-CN.md` 表 2/表 3 |
 | v326 真机 | 已刷，结果待回报 | 待确认 `SmmuTakeover.h` 的 `bypassed=true` 与根卷发布；`hardware_tested` 在证据补入前保持未完成 |
+| v203 Windows 快照 | 产物存在，已核对哈希 | `E:\v203`，仅二进制/AVB 快照；无源码树，真机结果无新记录；见 `docs/evidence/v203-windows-snapshot.md` |
 | v323 历史结果 | `Early boot complete`，随后 SpringBoard watchdog 超时 | 旧设备仓 tag `v323-data-reset-baseline`，不是本仓新复现结果 |
 | 显示 / 输入 / 完整用户态 | 未开始或缺失 | 无 `GopFramebuffer`、无 `ShengHidInput`、无 Adreno KMD；见矩阵 Q3/Q4 |
 
@@ -55,7 +54,7 @@
 | 4. 错误 manifest 与二进制插桩 | 12-17–12-18 | 先做了不合规的 61 window manifest；后用自写 AArch64 汇编编码器对 `kernel.macho` 插桩 | 官方格式是 **2 window + 2 object**；v86–v109 二进制插桩破坏启动路径，全部判死 |
 | 5. 回到官方根交付 | 12-18 | 读官方 `docs/concepts/userdata.md`；生成 SHNGROOT v2（OS + SystemOS 两窗口，`.vroot` 两对象）；v110–v112 修 GPT/media offset 与等待硬门 | SystemOS 发布成功；OS 窗口的 GPT/媒体块 0 问题继续追 |
 | 6. 根卷 / Data / launchd boot tasks | 12-19 | 打通 root/SystemOS cryptex、firmlink、Data seed；v140 dyld 共享缓存只对 pid 1 放行；v171 Data seed 随 payload 以 packed RAM disk 携带；v183/v189 launchd 打印完整 boot task 表，停在 `tzinit` ENOENT | 子进程可运行且退出码正常；`tzinit` 退出 30 是官方合格线的一部分 |
-| 7. v190–v236 退步与复盘 | 12-19–12-22 | v190–v200 尝试二次 exec launchd；v200–v233 自建 store 环形取证；v221/v223 时间驱动看门狗；v228 每 syscall printf；v232/v233 扩 512 块窗口；v234 只剩 4 个 boot task | 约 44 版空转；官方现成诊断（`boot-progress=2`、`build-tag=` 等）没有先用。v236 找到 dyld cache 只对 pid 1 放行 |
+| 7. v190–v236 退步与复盘 | 12-19–12-22 | v190–v200 尝试二次 exec launchd；v200–v233 自建 store 环形取证（v203 即其中 persist 诊断构建，见 `E:\v203`）；v221/v223 时间驱动看门狗；v228 每 syscall printf；v232/v233 扩 512 块窗口；v234 只剩 4 个 boot task | 约 44 版空转；官方现成诊断（`boot-progress=2`、`build-tag=` 等）没有先用。v236 找到 dyld cache 只对 pid 1 放行 |
 | 8. launchd `brk #1` 定位 | 12-22–12-23 | v237–v256 捕获 `SIGTRAP / namespace 2 subcode 0x5`；v256 在 Windows 从 SystemOS DMG 解出 54 个 dyld cache 分片，离线匹配 `libsystem_platform.dylib` | 断言文本为 `BUG IN CLIENT OF LIBPLATFORM: asl fd already initialized`；不是文件系统或签名失败 |
 | 9. 用户态推进与取证期 | 12-23–12-24 | v273 修 cookie/PSCI；v274 首次进入用户态（pid 85）、`cpus=2` 反而更早停；v275–v278 强制复位/信标路线；v279 实测带宽 6–18 MiB/s、确认是 43 秒停住而非很慢；v284–v286 idle 探针把 boot 弄停；v300–v306 遇到 AMFI PMGR/no PMGR、waitq panic、lowdisk/ENOSPC、trustcache、driverkitd `EXC_RESOURCE` | `cpus=1` 必须保留；禁止在关键路径加 idle 探针；问题转向 Data 生命周期、PMGR/AMFI、NativeUfs 槽位与 watchdog |
 | 10. 根挂载收口到 v323 | 12-24–12-25 | v307–v315 追踪 SystemOS 双匹配与 `offline owner SystemOS mount failed: 80`；v316 Data 卷挂载但 dyld 共享缓存 CT policy 被拒；v317 dyld cache 签名通过但 `shared_region ... vm_shared_region_start_address() failed`；v318 128 MiB seed + `unencrypted data volume not allowed`；v320 冻结；v321 去偏离参考的诊断补丁；v322 去 rmx 专用 NativeUfs 心跳噪声；v323 加一次性 `data-reset=1` 建持久 Data store | v323 到 `Early boot complete. Continuing system boot.`；之后 `watchdogd` `EXC_RESOURCE`，`no successful checkins from com.apple.springboard`。v323 是旧仓最后已知可用基线（tag `v323-data-reset-baseline`） |
@@ -105,9 +104,9 @@ Q0 UFS 根设备 ─┬─ Q1 watchdogd 策略生效 ─┬─ Q2 launchd 首个
 - `patches/` — XNU / ShengUfs / UniXNU / 设备级补丁；`patches/xnu/0001-arm-init-attach-framebuffer-console.patch` 是当前保留的 framebuffer console 补丁。
 - `kits/rmx1901/PowerHooks.c` — 板级 `arm64_platform_sleep_hook` 静态链接钩子。
 - `scripts/` — 官方 `package.sh` 与设备本地辅助脚本（`apply-build-tree-patches.sh`、`apply-ufs-soc-constants.sh`、`build-rmx1901-power-hooks.sh`、`parse-vendor-dtb.py` 等）。
-- `docs/BRINGUP-MATRIX.zh-CN.md` — **官方四表 + 逐阶段本机状态 + 执行队列 + 为什么回 V203**，接手先读。
+- `docs/BRINGUP-MATRIX.zh-CN.md` — **官方四表 + 逐阶段本机状态 + 执行队列 + V203/clean 基线裁定**，接手先读。
 - `docs/ANCHOR.md` — CB-A 锚点：三仓版本、子模块检出、产物 SHA-256 与验证边界。
-- `docs/evidence/` — CB0 检查输出与 v324–v326 版本记录。
+- `docs/evidence/` — CB0 检查输出、v324–v326 版本记录与 `v203-windows-snapshot.md`。
 - `docs/hardware-inventory.md`、`docs/ufs-sdm710.md` — 硬件事实与 UFS/SDM710 移植笔记。
 - `docs/legacy/` — 旧 `devpkg3` 的记录副本，仅作溯源，不代表本仓当前状态。
 - `BASELINE.md` — 旧仓 pre-v319 的 v317 快照说明（不是本仓当前构建基线）。
@@ -135,6 +134,7 @@ python3 scripts/porting-record.py check --device /home/user/UniXNU-rmx1901
 
 | 产物 | 信息 |
 | --- | --- |
+| v203 Windows 二进制快照 | `E:\v203\v203-avb.img` SHA-256 `aeb734180958c5e607b6d65372c5c698035cfd0fe324ba35c82df8537c49e6d3`；kernel `d3e07b7d85e6c841538030d3b4739d739c41812e2cf94fbdb164528e44acd541`；args `-v native-ufs-root=1 cpus=1 data-persist=2`；无源码树 |
 | 旧仓 v317 真机基线 | `317-avb.img` SHA-256 `51fb624e9ea1fff0da020941f1bef23db53e58870667cb27c7653bb1426fc0f5`；kernel `f395c89ce4d0efef4efe34d3458f96f72c163e119aaa458a02216c0c93335242` |
 | 旧仓 v323 行为基线 | tag `v323-data-reset-baseline` = `e0b74d7323d7621e2957d2ca108171d7f7a87fc4`；到 `Early boot complete`，随后 watchdogd `EXC_RESOURCE` |
 | v325 构建候选 | kernel SHA-256 `458e313097c65943a022f1473305bd5e89e6d92a3e53f2b44d3dadbe2c97a990`；boot `325-avb.img` SHA-256 `922d2fa453442b33a06cff7b6817ec7b6e421b6921713470c735168ac7992de3`；真机回归仅见 `disk0`（见矩阵） |
@@ -143,7 +143,7 @@ python3 scripts/porting-record.py check --device /home/user/UniXNU-rmx1901
 
 ## 9. 已知边界与不要再走的路线
 
-- **不要回退 v203**：没有源码/镜像快照，且处于 v190–v233 退步期；详见第 2 节与矩阵。
+- **v203 只有二进制快照（`E:\v203`），没有源码树**；可作为 A/B 对照物，但不要写成“已从源码回退到 v203”或“v203 已真机验证通过”；若要切到 v203 的 `-v native-ufs-root=1 cpus=1 data-persist=2` 参数，须单独单变量验证。
 - 不要把 `sheng-disable-watchdogd`/`sheng-lite`（sirius 策略参数名）与 alioth 版 `BootWatchdogPolicy.c` 的无前缀 `disable-watchdogd`/`lite` 混用。
 - 只加 `aks=1` 没有 `KeyStoreProbe` 时 `native_aks_state_enabled()` 恒为 0，不生效。
 - 不要在关键路径（关中断/持锁）里 `printf` 或大 `copyin`；v243/v244/v247/v248 已多次因此 panic。
