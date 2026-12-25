@@ -6,20 +6,27 @@ Current OS profile: `ipados-17.7.11-21H461` (iPad7,1, arm64). Long-term target i
 
 ## Status
 
-- Format-2 configuration checks pass (`defconfig`, `status --json`, `tree`, and the 13-area `porting-record.py check`).
-- Clean-repo boot has not yet reproduced the old v323 baseline result. v325 regressed to `disk0` only; v326 is built and flashed, waiting for result confirmation.
-- The old v323 baseline reached `Early boot complete. Continuing system boot.`, then `watchdogd` exited with `EXC_RESOURCE` and SpringBoard check-in timed out.
-- Display, input, and full userland are not yet functional. This repository tracks the bring-up matrix in [`docs/BRINGUP-MATRIX.zh-CN.md`](docs/BRINGUP-MATRIX.zh-CN.md).
+| Stage | State |
+| --- | --- |
+| Format-2 configuration | Working: `defconfig`, `status --json`, `tree`, and the 13-area `porting-record.py check` pass |
+| Clean-repo boot | In progress: v323 result not reproduced yet; v325 regressed to `disk0`; v326 built and flashed, awaiting result |
+| Storage / root volume | v323 baseline reached `Early boot complete`, then `watchdogd` exited with `EXC_RESOURCE` and SpringBoard check-in timed out |
+| Display / input | Not implemented |
+| Full userland | Not working yet; launchd ran in the old v323 baseline |
 
-## What this repository currently fixes
+Details and next actions: [`docs/BRINGUP-MATRIX.zh-CN.md`](docs/BRINGUP-MATRIX.zh-CN.md).
 
-- **Format-2 device configuration**: `board.toml`, `porting.toml`, `feeds.toml`, `unixnu.lock`, `configs/rmx1901_defconfig`, `dts/rmx1901.dts`, and `boot/rmx1901.toml`.
-- **ShengUfs SDM670 per-SoC constants**: enabled through `-DUFS_SOC_SDM670=1` and `scripts/apply-ufs-soc-constants.sh`.
-- **UFS SMMU bypass reuse**: `patches/shengufs/0002-smmu-bypass-reuse.patch` reuses a TYPE=1 bypass stream group left by firmware.
-- **Early framebuffer console**: `patches/xnu/0001-arm-init-attach-framebuffer-console.patch` keeps early kernel logs visible on screen.
-- **Board power hook**: `kits/rmx1901/PowerHooks.c` provides `arm64_platform_sleep_hook` and is built by `scripts/build-rmx1901-power-hooks.sh`.
-- **Board package**: `package/` keeps the v323 baseline files (`BootProgress`, `BootWatchdogPolicy`, `BootDiagExport`, etc.); v324's `rmx1901-spawn-log` experiment is intentionally excluded.
-- **Baseline boundary**: `board.toml` matches the v323 baseline configuration. Old v203 exists only as a binary/AVB snapshot, not as source; see [`docs/evidence/v203-windows-snapshot.md`](docs/evidence/v203-windows-snapshot.md).
+## Fixed issues
+
+| Issue | Fix | Files |
+| --- | --- | --- |
+| No format-2 board definition | Added the complete device profile: OS/SoC selection, kernel config, DTS, boot arguments, source pins | `board.toml`, `porting.toml`, `feeds.toml`, `unixnu.lock`, `configs/`, `dts/`, `boot/` |
+| ShengUfs lacks SDM710/SDM670 SoC constants | Enabled the SDM670 per-SoC constant block with `-DUFS_SOC_SDM670=1` | `configs/rmx1901_defconfig`, `scripts/apply-ufs-soc-constants.sh` |
+| UFS root cannot proceed when firmware leaves SMMU bypass configured | Reuse the firmware-left TYPE=1 bypass stream group instead of taking over the SMMU | `patches/shengufs/0002-smmu-bypass-reuse.patch` |
+| Early kernel output is not visible on device | Attach the framebuffer console early so boot progress and panics appear on screen | `patches/xnu/0001-arm-init-attach-framebuffer-console.patch` |
+| Board lacks a platform sleep hook | Implemented `arm64_platform_sleep_hook` for rmx1901 | `kits/rmx1901/PowerHooks.c`, `scripts/build-rmx1901-power-hooks.sh` |
+| Boot progress / watchdog policy missing | Carried the v323 baseline board package; kept the negative v324 `spawn-log` experiment out | `package/` |
+| Baseline drift and misleading v203 status | Pinned `board.toml` to the v323 baseline and documented v203 as a binary snapshot only, not source | `board.toml`, `docs/evidence/v203-windows-snapshot.md` |
 
 ## Repository layout
 
