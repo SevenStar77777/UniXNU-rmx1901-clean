@@ -35,7 +35,7 @@ Current OS profile: `ipados-17.7.11-21H461` (iPad7,1, arm64). Long-term target i
 
 ## Build and check
 
-With [`UniXNU-src`](https://github.com/UniXNU/UniXNU-src) checked out as `$UNIXNU_SRC` and this repository as `$DEVICE`:
+With the UniXNU core source tree checked out as `$UNIXNU_SRC` and this repository as `$DEVICE`:
 
 ```sh
 cd "$UNIXNU_SRC"
@@ -54,7 +54,7 @@ Extracted firmware, seed images, trust-cache bundles, local toolchain paths, and
 - `BootWatchdogPolicy.c` recognizes the prefixless `disable-watchdogd` and `lite` flags, not the older `sheng-*` names.
 - `aks=1` has no effect without `KeyStoreProbe` because the current `AppleKeyStoreState` fallback reports disabled.
 - Do not pass `-v` when expecting backboardd to present; display bring-up requires the GOP/CPU-copy legacy display path.
-+ Do not write large `printf`/`copyin` work into interrupt-disabled or locked paths.
+- Do not write large `printf`/`copyin` work into interrupt-disabled or locked paths.
 
 ## Documentation
 
