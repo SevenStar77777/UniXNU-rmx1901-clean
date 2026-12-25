@@ -79,10 +79,11 @@ Q0 UFS根设备 ─┬─ Q1 watchdogd ─┬─ Q2 launchd fatal ─┬─ Q3 �
                └ 若仍无 disk1：只查 RootWindowRead/TransferPoll/RootCommands 三个头文件漂移
 ```
 
-## 回退基线裁定：为什么不回 V203
+## 基线裁定：V203 快照与当前 clean 基线的关系（2026-12-25 修订）
 
-- V203 在本机**没有任何可复现产物**：只有 `/home/user/v203-run.out`（0 字节，2026-12-21 22:23 的时间标记）；`/home/user/mk271/` 的版本目录从 `v281` 起，`v202-raw.img` 仅作为 payload 写入用的 FAT 容器底，`v317/` 里只有 `trust-bundle.bin` 等物料。
-- 时间线上 V203 早于两件已被真机证明的事：Data seed + `XNU_NATIVE_RAM_BLOCK=1` 路线（2026-12-21 后段）、v323 的 Early boot complete `[历史]`。
-- 因此「回 V203」等于丢掉 SMMU 旁路修复（`patches/shengufs/0002`）与根卷发布能力，把 Q0/Q1 重新推回起点，且没有可比对的镜像。
-- 可以回退的是**配置面的洁净度**，不是树：保持 `board.toml` args 与 v323 逐字一致（已核对 tag `v323-data-reset-baseline`：`sheng-smp=1`、`cpus=8`、`data-reset=1`），不叠加任何 v323 之外的参数。
-- 若确要设“已知可用基线”做回归对照，用本项目自己记录过的 v317/v323，而不是 V203。
+- **V203 快照存在**：Windows 本机 `E:\v203` 下保留了 `v203-avb.img`、`v203-raw.img`、`kernel.macho`、`kernel.macho.adt`、`data-seed.dbr`、`toml-new.txt`、`build203.ps1`。此前“没有 v203 快照”的说法只查了云主机 `/home/user`，现正式撤销；哈希清单见 `docs/evidence/v203-windows-snapshot.md`。
+- **它是二进制/启动镜像快照，不是源码快照**：`build203.ps1` 以 `E:\v202\v202-raw.img` 为底，只替换 FAT 中的 `UNIXNU~1.TOM` 与 `KERNEL~1.MAC`，ADT/seed 不变。没有找到 v203 对应的源码树、git commit、tag 或编译日志，当前 clean 仓无法直接从源码重建同源 v203 内核。
+- **v203 的配置与行为**：`args = "-v native-ufs-root=1 cpus=1 data-persist=2"`；相对 v202 内核只读字符串比对，v203 新增了 `==V203 persist: state=%lu gpt=0x%lx pages=%lu first_lba=%lu writes=%lu err=%lu`，说明它是 v190–v233 自建 store 取证期的一次 persist 诊断构建。
+- **因此它的可用定位**：v203 可以作为“旧实验最后一条二进制/参数对照物”，用于 A/B 或追溯；它不能作为无自研痕迹、可复现的源码基线。旧交接记录仍保留 v190–v233 属于退步/取证期的判断（约 44 版空转，v234 只剩 4 个 boot task）。
+- **当前 clean 仓仍以官方模板重建源码与配置**：`board.toml` 与 v323 tag 逐字一致（`sheng-smp=1`、`cpus=8`、`data-reset=1`），`package/` 取自 `v323-data-reset-baseline`，不叠加 v323 之外的参数；v325/v326 是单变量候选。v203 的 `cpus=1`/`data-persist=2` 与当前 `board.toml` 不同，若要把行为基线切到 v203 参数，必须作为独立单变量实验并记录哈希对照，不能直接假设等价。
+- 若确要设“已知可用基线”做回归对照，继续用有源码 tag 的 v317/v323；若要做 v203 A/B，直接使用 `E:\v203\v203-avb.img`（SHA-256 `aeb734...`）并另开单变量记录。
